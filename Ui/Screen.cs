@@ -5,11 +5,14 @@ public abstract class Screen : ContentPage
     private bool isLoading;
     private bool reloadRequested;
 
+    internal bool IsActionRunning { get; private set; }
+
     protected Screen(string title)
     {
         Title = title;
         BackgroundColor = Design.Background;
         SafeAreaEdges = SafeAreaEdges.All;
+        Shell.SetTabBarIsVisible(this, false);
     }
 
     protected override async void OnAppearing()
@@ -43,10 +46,30 @@ public abstract class Screen : ContentPage
 
     protected virtual Task LoadAsync() => Task.CompletedTask;
 
+    internal async Task RunActionAsync(Func<Task> action)
+    {
+        if (IsActionRunning)
+            return;
+
+        IsActionRunning = true;
+        try
+        {
+            await action();
+        }
+        catch (Exception error)
+        {
+            await ReportAsync(error);
+        }
+        finally
+        {
+            IsActionRunning = false;
+        }
+    }
+
     protected Task ShowErrorAsync(string message) =>
         DisplayAlertAsync("Revisa los datos", message, "Aceptar");
 
-    internal Task ReportAsync(Exception error)
+    private Task ReportAsync(Exception error)
     {
         System.Diagnostics.Debug.WriteLine(error);
         return error is ArgumentException or InvalidOperationException

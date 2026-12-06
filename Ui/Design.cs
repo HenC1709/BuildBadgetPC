@@ -18,10 +18,11 @@ internal static partial class Design
     public static readonly Color Danger = Color.FromArgb("#A92F2B");
     public static readonly Color Forest = Color.FromArgb("#132F26");
     public static readonly Color Lime = Color.FromArgb("#DAF478");
+    public static readonly Color HeroMuted = Color.FromArgb("#C1D4C7");
     private static readonly CultureInfo Colombian = CultureInfo.GetCultureInfo("es-CO");
 
-    public static Label Heading(string text) => Label(text, 32, Ink, bold: true, heading: true);
-    public static Label Section(string text) => Label(text, 19, Ink, bold: true, heading: true);
+    public static Label Heading(string text) => Label(text, 30, Ink, bold: true, heading: true);
+    public static Label Section(string text) => Label(text, 20, Ink, bold: true, heading: true);
     public static Label Text(string text) => Label(text, 16, Ink);
     public static Label Note(string text) => Label(text, 14, Muted);
     public static Label Field(string text) => Label(text, 14, Ink, bold: true);
@@ -48,6 +49,9 @@ internal static partial class Design
     public static Button Secondary(string text, Func<Task> action) =>
         Action(text, action, AccentSoft, Accent);
 
+    public static Button Quiet(string text, Func<Task> action) =>
+        Action(text, action, Colors.Transparent, Accent);
+
     public static Button Action(string text, Func<Task> action, Color background, Color foreground)
     {
         var button = new Button
@@ -58,42 +62,32 @@ internal static partial class Design
             FontSize = 15,
             FontAttributes = FontAttributes.Bold,
             MinimumHeightRequest = 48,
-            CornerRadius = 13,
-            Padding = new Thickness(12, 11),
+            CornerRadius = 14,
+            Padding = new Thickness(15, 11),
             LineBreakMode = LineBreakMode.WordWrap
         };
 
-        var isRunning = false;
+        var pressed = background == Accent ? Forest : background == AccentSoft ? Line : AccentSoft;
+        button.Pressed += (_, _) => button.BackgroundColor = pressed;
+        button.Released += (_, _) => button.BackgroundColor = background;
+        AttachAction(button, action);
+        return button;
+    }
+
+    private static void AttachAction(Button button, Func<Task> action)
+    {
         button.Clicked += async (_, _) =>
         {
-            if (isRunning)
-                return;
-
-            isRunning = true;
-            try
-            {
-                await action();
-            }
-            catch (Exception error)
-            {
-                if (Shell.Current?.CurrentPage is Screen screen)
-                    await screen.ReportAsync(error);
-                else
-                    System.Diagnostics.Debug.WriteLine(error);
-            }
-            finally
-            {
-                isRunning = false;
-            }
+            if (Shell.Current?.CurrentPage is Screen screen)
+                await screen.RunActionAsync(action);
         };
-        return button;
     }
 
     public static Border Card(params View[] children) => new()
     {
         Stroke = Line,
         StrokeThickness = 1,
-        StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(18) },
+        StrokeShape = Rounded(20),
         BackgroundColor = Surface,
         Padding = 16,
         Content = Stack(children)
@@ -107,20 +101,7 @@ internal static partial class Design
         return stack;
     }
 
-    public static ScrollView Body(params View[] children)
-    {
-        var body = Stack(children);
-        body.Spacing = 16;
-        body.Padding = new Thickness(20, 14, 20, 26);
-        body.HorizontalOptions = LayoutOptions.Center;
-        var scroll = new ScrollView { Content = body };
-        scroll.SizeChanged += (_, _) =>
-        {
-            if (scroll.Width > 0)
-                body.WidthRequest = Math.Min(scroll.Width, 680);
-        };
-        return scroll;
-    }
+    private static RoundRectangle Rounded(double radius) => new() { CornerRadius = new CornerRadius(radius) };
 
     public static Entry Entry(string placeholder, Keyboard? keyboard = null)
     {
@@ -143,7 +124,7 @@ internal static partial class Design
         TextColor = Ink,
         PlaceholderColor = Muted,
         AutoSize = EditorAutoSizeOption.TextChanges,
-        MinimumHeightRequest = 88
+        MinimumHeightRequest = 92
     };
 
     public static Picker Picker(string title) => new()

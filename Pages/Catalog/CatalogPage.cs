@@ -8,34 +8,51 @@ public sealed class CatalogPage : Screen
 {
     private static readonly CompareInfo Spanish = CultureInfo.GetCultureInfo("es-CO").CompareInfo;
     private readonly BudgetDatabase _db;
-    private readonly Entry _search = Design.Entry("Buscar un producto");
+    private readonly SearchBar _search = new()
+    {
+        Placeholder = "Nombre, modelo o categoría",
+        PlaceholderColor = Design.Muted,
+        TextColor = Design.Ink,
+        CancelButtonColor = Design.Accent,
+        BackgroundColor = Design.Surface,
+        MinimumHeightRequest = 52,
+        FontSize = 15
+    };
     private readonly VerticalStackLayout _results = Design.Stack();
+    private readonly Label _count = Design.Field("");
+    private readonly Grid _actions = new() { ColumnSpacing = 10 };
+    private readonly Border _searchSurface;
     private List<Product> _products = [];
 
     public CatalogPage(BudgetDatabase db) : base("Productos")
     {
         _db = db;
-        _search.ReturnType = ReturnType.Search;
-        _search.ClearButtonVisibility = ClearButtonVisibility.WhileEditing;
         _search.TextChanged += (_, _) => ShowProducts();
+        _search.SearchButtonPressed += (_, _) => _search.Unfocus();
+        SemanticProperties.SetDescription(_search, "Buscar productos");
 
-        var actions = new Grid { ColumnSpacing = 10 };
-        actions.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(1, GridUnitType.Star)));
-        actions.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(1, GridUnitType.Star)));
-        actions.Add(Design.Primary("Cotizar", () => Navigation.PushAsync(new QuoteFormPage(_db))), 0);
-        actions.Add(Design.Secondary("Nuevo producto",
-            () => Navigation.PushAsync(new ProductFormPage(_db))), 1);
+        _searchSurface = Design.Card(_search);
+        _searchSurface.Padding = new Thickness(6, 0);
+        _searchSurface.IsVisible = false;
+
+        _actions.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+        _actions.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+        _actions.Add(Design.Primary("Nueva cotización", () => OpenAsync(new QuoteFormPage(_db))), 0);
+        _actions.Add(Design.Secondary("Nuevo producto", OpenProductFormAsync), 1);
+        _actions.IsVisible = false;
 
         Content = Design.Body(
-            Design.Heading("Productos"),
-            actions,
-            _search,
+            Design.Header("Productos"),
+            _actions,
+            _searchSurface,
             _results);
     }
 
     protected override async Task LoadAsync()
     {
         _products = await _db.GetProductsAsync();
+        _searchSurface.IsVisible = _products.Count > 0;
+        _actions.IsVisible = _products.Count > 0;
         ShowProducts();
     }
 
@@ -47,24 +64,42 @@ public sealed class CatalogPage : Screen
             .ToList();
 
         _results.Clear();
-        if (matches.Count == 0)
+        if (_products.Count == 0)
         {
-            _results.Add(Design.Card(Design.Text(_products.Count == 0
-                ? "Agrega un producto para guardar y comparar sus precios."
-                : "No hay productos que coincidan con la búsqueda.")));
+            _results.Add(Design.Empty("Tu catálogo está vacío",
+                "Registra un producto para empezar a comparar precios.",
+                Design.Primary("Agregar producto", OpenProductFormAsync)));
             return;
         }
 
+        if (matches.Count == 0)
+        {
+            _results.Add(Design.Empty("Sin coincidencias", "Prueba con otro nombre, modelo o categoría.",
+                Design.Quiet("Limpiar búsqueda", () =>
+                {
+                    _search.Text = string.Empty;
+                    _search.Focus();
+                    return Task.CompletedTask;
+                })));
+            return;
+        }
+
+        _count.Text = matches.Count == 1 ? "1 producto" : $"{matches.Count} productos";
+        _results.Add(_count);
         foreach (var product in matches)
         {
             var metadata = string.Join(" · ", new[] { product.Category, product.Model }
                 .Where(value => !string.IsNullOrWhiteSpace(value)));
-            var open = Design.Secondary("Ver precios",
-                () => Navigation.PushAsync(new ProductDetailPage(_db, product)));
-            open.HorizontalOptions = LayoutOptions.Start;
-            SemanticProperties.SetDescription(open, $"Ver precios de {product.Name}");
-            _results.Add(Design.Card(Design.Section(product.Name), Design.Note(metadata), open));
+            _results.Add(Design.Row(product.Name, metadata, () => OpenAsync(new ProductDetailPage(_db, product))));
         }
+    }
+
+    private Task OpenProductFormAsync() => OpenAsync(new ProductFormPage(_db));
+
+    private Task OpenAsync(ContentPage page)
+    {
+        _search.Unfocus();
+        return Navigation.PushAsync(page);
     }
 
     private static bool Matches(string value, string query) =>

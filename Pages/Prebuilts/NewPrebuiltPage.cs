@@ -7,17 +7,17 @@ internal sealed class NewPrebuiltPage : Screen
 {
     private readonly BudgetDatabase _database;
     private readonly Entry _name = Design.Entry("Ej. Equipo Ryzen 5");
-    private readonly Editor _specifications = Design.Editor("Procesador, memoria, almacenamiento y demás componentes");
+    private readonly Editor _specifications = Design.Editor("Ej. Ryzen 5, 16 GB de RAM, SSD de 1 TB");
     private readonly Entry _price = Design.Entry("Ej. 2890000", Keyboard.Numeric);
 
     public NewPrebuiltPage(BudgetDatabase database) : base("Registrar PC prearmada")
     {
         _database = database;
-        Content = Design.Body(
-            Design.Field("Nombre"), _name,
-            Design.Field("Especificaciones"), _specifications,
-            Design.Field("Precio total (COP)"), _price,
-            Design.Primary("Guardar PC prearmada", SaveAsync));
+        Content = Design.Form(Design.Primary("Guardar PC prearmada", SaveAsync),
+            Design.Card(
+                Design.Field("Nombre del equipo", _name),
+                Design.Field("Precio total (COP)", _price),
+                Design.Field("Especificaciones", _specifications)));
     }
 
     private async Task SaveAsync()

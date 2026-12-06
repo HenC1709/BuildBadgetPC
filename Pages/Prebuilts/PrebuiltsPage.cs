@@ -12,7 +12,7 @@ public sealed class PrebuiltsPage : Screen
     {
         _database = database;
         Content = Design.Body(
-            Design.Heading("PC prearmadas"),
+            Design.Header("PC prearmadas"),
             Design.Primary("Registrar PC prearmada", () => Navigation.PushAsync(new NewPrebuiltPage(database))),
             _prebuilts);
     }
@@ -24,17 +24,30 @@ public sealed class PrebuiltsPage : Screen
 
         if (prebuilts.Count == 0)
         {
-            _prebuilts.Add(Design.Card(Design.Text("Aún no tienes PC prearmadas"),
-                Design.Note("Guarda el precio total y las especificaciones de un equipo para compararlo con tus presupuestos.")));
+            _prebuilts.Add(Design.Empty("Aún no tienes equipos registrados",
+                "Guarda el precio y las especificaciones de un equipo para compararlo con un presupuesto."));
             return;
         }
 
         foreach (var prebuilt in prebuilts)
         {
-            _prebuilts.Add(Design.Card(
-                Design.Section(prebuilt.Name),
-                Design.Text(Design.Cop(prebuilt.Price)),
-                Design.Note(prebuilt.Specifications)));
+            _prebuilts.Add(Design.Row(prebuilt.Name, null,
+                () => Navigation.PushAsync(new PrebuiltDetailPage(prebuilt)), Design.Cop(prebuilt.Price)));
         }
+    }
+}
+
+internal sealed class PrebuiltDetailPage : Screen
+{
+    public PrebuiltDetailPage(Prebuilt prebuilt) : base(prebuilt.Name)
+    {
+        var amount = Design.Card(Design.Field("Precio total"), Design.Heading(Design.Cop(prebuilt.Price)));
+        amount.BackgroundColor = Design.AccentSoft;
+        amount.Stroke = Design.AccentSoft;
+
+        Content = Design.Body(
+            amount,
+            Design.Section("Especificaciones"),
+            Design.Card(Design.Text(prebuilt.Specifications)));
     }
 }

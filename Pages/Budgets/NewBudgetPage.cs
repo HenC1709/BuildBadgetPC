@@ -21,21 +21,13 @@ public sealed class NewBudgetPage : Screen
         _database = database;
         _existing = existing;
 
-        var form = Design.Stack();
-        if (existing is null)
-        {
-            form.Add(Design.Field("Nombre"));
-            form.Add(_name);
-        }
-        else
-        {
-            form.Add(Design.Text(existing.Name));
+        View identity = existing is null ? Design.Field("Nombre del presupuesto", _name) : Design.Section(existing.Name);
+        if (existing is not null)
             _limit.Text = existing.Limit.ToString(CultureInfo.InvariantCulture);
-        }
 
-        form.Add(Design.Field("Presupuesto disponible (COP)"));
-        form.Add(_limit);
-        Content = Design.Body(form, Design.Primary("Guardar presupuesto", SaveAsync));
+        var submit = Design.Primary(existing is null ? "Crear presupuesto" : "Guardar límite", SaveAsync);
+        Content = Design.Form(submit,
+            Design.Card(identity, Design.Field("Límite de gasto (COP)", _limit)));
     }
 
     private async Task SaveAsync()

@@ -15,21 +15,23 @@ public sealed class HomePage : Screen
         this.database = database;
 
         var heading = Design.Heading("BuildBudget");
-        heading.FontSize = 28;
         heading.VerticalOptions = LayoutOptions.Center;
         var brand = new HorizontalStackLayout
         {
-            Spacing = 10,
+            Spacing = 12,
             Children = { CreateBrandIcon(), heading }
         };
 
-        Content = Design.Body(
-            brand,
+        Content = Design.Form(
             Design.Primary("Nueva cotización", () => Navigation.PushAsync(new QuoteFormPage(database))),
+            brand,
             overview,
-            Design.Section("Registros"),
-            Design.Secondary("Registrar producto", () => Navigation.PushAsync(new ProductFormPage(database))),
-            Design.Secondary("Administrar tiendas", () => Navigation.PushAsync(new StoresPage(database))));
+            Design.Stack(
+                Design.Section("Catálogo"),
+                Design.Row("Nuevo producto", "Nombre, modelo y especificaciones",
+                    () => Navigation.PushAsync(new ProductFormPage(database))),
+                Design.Row("Tiendas", "Consulta o registra tus tiendas",
+                    () => Navigation.PushAsync(new StoresPage(database)))));
     }
 
     protected override async Task LoadAsync()
@@ -40,28 +42,16 @@ public sealed class HomePage : Screen
         Border card;
         if (budget is null)
         {
-            card = Design.Card(
-                Design.Section("Arma tu presupuesto"),
-                Design.Text("Define cuánto puedes gastar y agrega las cotizaciones de tus componentes."),
-                Design.Primary("Crear presupuesto", () => Navigation.PushAsync(new NewBudgetPage(database))));
+            card = Design.Empty("Tu primer presupuesto",
+                "Agrega tus componentes y calcula cuánto te queda por gastar.",
+                Design.Secondary("Crear presupuesto", () => Navigation.PushAsync(new NewBudgetPage(database))));
         }
         else
         {
             var items = await database.GetBudgetItemsAsync(budget.Id);
             var spent = items.Sum(item => (decimal)(item.ActualTotal ?? 0));
-            var left = budget.Limit - spent;
-            card = Design.Card(
-                HeroLabel("Presupuesto más reciente", 14, Color.FromArgb("#C1D4C7")),
-                HeroLabel(budget.Name, 22, Colors.White, bold: true),
-                HeroLabel(Design.Cop(left), 32, Design.Lime, bold: true),
-                HeroLabel(left < 0 ? "Restante · superaste el presupuesto" : "Restante", 14, Colors.White),
-                HeroLabel($"Disponible {Design.Cop(budget.Limit)}", 14, Color.FromArgb("#C1D4C7")),
-                HeroLabel($"Gastado {Design.Cop(spent)}", 14, Color.FromArgb("#C1D4C7")),
-                Design.Action("Ver presupuesto", () => Navigation.PushAsync(new BudgetDetailPage(database, budget)),
-                    Design.Lime, Design.Forest));
-            card.BackgroundColor = Design.Forest;
-            card.Stroke = Design.Forest;
-            card.Padding = 20;
+            card = Design.Balance(budget.Limit, spent, budget.Name, "Presupuesto más reciente",
+                () => Navigation.PushAsync(new BudgetDetailPage(database, budget)));
         }
 
         overview.Clear();
@@ -76,14 +66,5 @@ public sealed class HomePage : Screen
         WidthRequest = 44,
         HeightRequest = 44,
         Content = new Image { Source = "buildbudgetmark.png", Aspect = Aspect.AspectFit }
-    };
-
-    private static Label HeroLabel(string value, int size, Color color, bool bold = false) => new()
-    {
-        Text = value,
-        FontSize = size,
-        TextColor = color,
-        FontAttributes = bold ? FontAttributes.Bold : FontAttributes.None,
-        LineBreakMode = LineBreakMode.WordWrap
     };
 }

@@ -11,10 +11,7 @@ public sealed class StoresPage : Screen
     public StoresPage(BudgetDatabase db) : base("Tiendas")
     {
         _db = db;
-        Content = Design.Body(
-            Design.Heading("Tiendas"),
-            Design.Primary("Nueva tienda", () => Navigation.PushAsync(new StoreFormPage(_db))),
-            _stores);
+        Content = Design.Body(_stores);
     }
 
     protected override async Task LoadAsync()
@@ -24,16 +21,32 @@ public sealed class StoresPage : Screen
 
         if (stores.Count == 0)
         {
-            _stores.Add(Design.Card(Design.Text("Agrega las tiendas donde consultas precios.")));
+            _stores.Add(Design.Empty("Aún no hay tiendas", "Agrega una tienda para asociarla a tus cotizaciones.",
+                Design.Primary("Nueva tienda", OpenStoreFormAsync)));
             return;
         }
 
+        _stores.Add(Design.Primary("Nueva tienda", OpenStoreFormAsync));
+        var rows = Design.Stack();
+        rows.Spacing = 0;
+        var contactList = Design.Card(rows);
+        contactList.Padding = new Thickness(14, 0);
+        _stores.Add(contactList);
+
         foreach (var store in stores)
         {
-            var name = Design.Section(store.Name);
-            _stores.Add(string.IsNullOrWhiteSpace(store.Contact)
-                ? Design.Card(name)
-                : Design.Card(name, Design.Text(store.Contact)));
+            if (rows.Count > 0)
+                rows.Add(Design.Divider());
+            var name = Design.Text(store.Name);
+            name.FontAttributes = FontAttributes.Bold;
+            var row = Design.Stack(name);
+            row.Spacing = 4;
+            row.Padding = new Thickness(0, 12);
+            if (!string.IsNullOrWhiteSpace(store.Contact))
+                row.Add(Design.Note(store.Contact));
+            rows.Add(row);
         }
     }
+
+    private Task OpenStoreFormAsync() => Navigation.PushAsync(new StoreFormPage(_db));
 }

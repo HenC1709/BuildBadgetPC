@@ -13,7 +13,7 @@ public sealed class BudgetsPage : Screen
         _database = database;
 
         Content = Design.Body(
-            Design.Heading("Presupuestos"),
+            Design.Header("Presupuestos"),
             Design.Primary("Nuevo presupuesto", () => Navigation.PushAsync(new NewBudgetPage(database))),
             _budgets);
     }
@@ -25,17 +25,15 @@ public sealed class BudgetsPage : Screen
 
         if (budgets.Count == 0)
         {
-            _budgets.Add(Design.Card(Design.Text("Aún no tienes presupuestos"),
-                Design.Note("Crea uno para elegir componentes y llevar el control de tus compras.")));
+            _budgets.Add(Design.Empty("Tu primer presupuesto",
+                "Define un límite de gasto y elige las cotizaciones de tus componentes."));
             return;
         }
 
         foreach (var budget in budgets)
         {
-            _budgets.Add(Design.Card(
-                Design.Section(budget.Name),
-                Design.Text(Design.Cop(budget.Limit)),
-                Design.Secondary("Ver presupuesto", () => Navigation.PushAsync(new BudgetDetailPage(_database, budget)))));
+            _budgets.Add(Design.Row(budget.Name, "Límite de gasto",
+                () => Navigation.PushAsync(new BudgetDetailPage(_database, budget)), Design.Cop(budget.Limit)));
         }
     }
 }

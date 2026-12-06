@@ -15,11 +15,13 @@ internal sealed class AddBudgetItemPage : Screen
     private readonly Picker _quote = Design.Picker("Elige una cotización");
     private readonly Entry _quantity = Design.Entry("1", Keyboard.Numeric);
     private readonly Label _hint = Design.Note("Elige un producto para consultar sus cotizaciones.");
+    private readonly Label _itemTotal = Design.Section("");
     private readonly Button _save;
     private readonly Button _newQuote;
     private List<Product> _products = [];
     private List<Product> _shownProducts = [];
     private List<Quote> _quotes = [];
+    private Quote? _newQuoteToSelect;
     private int? _quoteToRestore;
     private int _selectionVersion;
 
@@ -31,33 +33,47 @@ internal sealed class AddBudgetItemPage : Screen
         _quote.IsEnabled = false;
         _save = Design.Primary("Agregar al presupuesto", SaveAsync);
         _save.IsEnabled = false;
-        _newQuote = Design.Secondary("Nueva cotización",
-            () => Navigation.PushAsync(new QuoteFormPage(_database, SelectedProduct())));
+        _newQuote = Design.Quiet("Nueva cotización",
+            () => Navigation.PushAsync(new QuoteFormPage(_database, SelectedProduct(),
+                quote => _newQuoteToSelect = quote)));
         _newQuote.IsVisible = false;
+        _itemTotal.IsVisible = false;
 
         _search.TextChanged += (_, _) => FilterProducts();
         _product.SelectedIndexChanged += async (_, _) => await LoadQuotesAsync();
-        _quote.SelectedIndexChanged += (_, _) => _save.IsEnabled = _quote.SelectedIndex >= 0;
+        _quote.SelectedIndexChanged += (_, _) => UpdateTotal();
+        _quantity.TextChanged += (_, _) => UpdateTotal();
 
-        Content = Design.Body(
-            Design.Field("Producto"), _search, _product,
-            Design.Field("Cotización"), _quote, _hint, _newQuote,
-            Design.Field("Cantidad"), _quantity,
-            _save);
+        Content = Design.Form(_save, Design.Card(
+            Design.Field("Buscar producto", _search),
+            Design.Field("Producto", _product),
+            Design.Field("Cotización", _quote),
+            _hint,
+            _newQuote,
+            Design.Divider(),
+            Design.Field("Cantidad de unidades", _quantity),
+            _itemTotal));
     }
 
     protected override async Task LoadAsync()
     {
         _products = await _database.GetProductsAsync();
         _search.IsEnabled = _products.Count > 0;
+        if (_newQuoteToSelect is not null && !string.IsNullOrEmpty(_search.Text))
+        {
+            _search.Text = string.Empty;
+            return;
+        }
+
         FilterProducts();
     }
 
     private void FilterProducts()
     {
         var term = _search.Text?.Trim() ?? string.Empty;
-        var selectedProductId = SelectedProduct()?.Id;
-        _quoteToRestore = SelectedQuote()?.Id;
+        var selectedProductId = _newQuoteToSelect?.ProductId ?? SelectedProduct()?.Id;
+        _quoteToRestore = _newQuoteToSelect?.Id ?? SelectedQuote()?.Id;
+        _newQuoteToSelect = null;
         _product.SelectedIndex = -1;
         _shownProducts = _products.Where(product =>
             term.Length == 0 || Matches(product.Name, term) || Matches(product.Model, term) || Matches(product.Category, term))
@@ -83,6 +99,7 @@ internal sealed class AddBudgetItemPage : Screen
         _quote.ItemsSource = null;
         _quote.IsEnabled = false;
         _save.IsEnabled = false;
+        _itemTotal.IsVisible = false;
         _quotes = [];
         _newQuote.IsVisible = false;
         _hint.IsVisible = true;
@@ -109,8 +126,9 @@ internal sealed class AddBudgetItemPage : Screen
             var match = quotes.FindIndex(quote => quote.Id == quoteToRestore);
             _quote.SelectedIndex = match < 0 && quotes.Count == 1 ? 0 : match;
         }
-        catch (Exception)
+        catch (Exception error)
         {
+            System.Diagnostics.Debug.WriteLine(error);
             if (version == _selectionVersion)
                 _hint.Text = "No se pudieron cargar las cotizaciones. Vuelve a elegir el producto.";
         }
@@ -125,8 +143,23 @@ internal sealed class AddBudgetItemPage : Screen
     private static string QuoteLabel(Quote quote)
     {
         var date = quote.QuotedAt.ToLocalTime().ToString("dd/MM/yy HH:mm", Colombia);
-        return $"{Design.Cop(quote.Price)} · {quote.StoreName} · {date}";
+        return $"{quote.StoreName} · {Design.Cop(quote.Price)} · {date}";
     }
+
+    private void UpdateTotal()
+    {
+        var quote = SelectedQuote();
+        _save.IsEnabled = quote is not null;
+        _itemTotal.IsVisible = false;
+        if (quote is null || !TryQuantity(out var quantity))
+            return;
+
+        _itemTotal.IsVisible = true;
+        _itemTotal.Text = $"Total cotizado · {Design.Cop((decimal)quote.Price * quantity)}";
+    }
+
+    private bool TryQuantity(out int quantity) =>
+        int.TryParse(_quantity.Text, out quantity) && quantity is >= 1 and <= BudgetDatabase.MaxQuantity;
 
     private async Task SaveAsync()
     {
@@ -137,7 +170,7 @@ internal sealed class AddBudgetItemPage : Screen
             return;
         }
 
-        if (!int.TryParse(_quantity.Text, out var quantity) || quantity < 1 || quantity > BudgetDatabase.MaxQuantity)
+        if (!TryQuantity(out var quantity))
         {
             await ShowErrorAsync($"Escribe una cantidad entre 1 y {BudgetDatabase.MaxQuantity}.");
             return;
